@@ -3,6 +3,7 @@ name: Deploy Web (GitHub Pages)
 on:
   push:
     branches: [main]
+    paths-ignore: ['*.zip']   # শুধু zip আপলোড করলে এখানে build হবে না; extract.yml extract করে নিজেই build চালাবে
   workflow_dispatch:
 
 permissions:

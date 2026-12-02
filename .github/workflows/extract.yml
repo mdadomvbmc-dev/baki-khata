@@ -42,8 +42,12 @@ jobs:
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Start APK build
+      # GITHUB_TOKEN দিয়ে করা push অন্য workflow নিজে থেকে চালু করে না, তাই দুটোই হাতে চালু করা হচ্ছে:
+      #  build.yml = Android APK + GitHub Release, web.yml = ওয়েব/PWA (GitHub Pages)
+      - name: Start APK build + Web (PWA) deploy
         if: steps.commit.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run build.yml --ref main || echo "build.yml পাওয়া যায়নি — আগে .github/workflows/build.yml আপলোড করুন"
+        run: |
+          gh workflow run build.yml --ref main || echo "build.yml পাওয়া যায়নি — .github/workflows/build.yml আপলোড করুন"
+          gh workflow run web.yml --ref main || echo "web.yml পাওয়া যায়নি — .github/workflows/web.yml আপলোড করুন"
