@@ -1,0 +1,7 @@
+{
+  "appId": "pro.bd.sabujcomputers.bakikhata",
+  "appName": "বাকি খাতা",
+  "webDir": "dist",
+  "backgroundColor": "#0a5c2e",
+  "android": { "adjustMarginsForEdgeToEdge": "force" }
+}
