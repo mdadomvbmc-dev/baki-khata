@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyBqHoMkSeOUlq6Rb_oO-u9rSa3hCLn8rfo',
@@ -14,6 +14,12 @@ const firebaseConfig = {
 export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 // Offline-first: data is cached on the device; writes queue and sync automatically when online.
-export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-});
+// If the browser blocks IndexedDB (private window, old browser) it falls back to memory cache instead of crashing.
+let _db;
+try {
+  _db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+} catch (e) {
+  console.warn('Persistent cache unavailable, using memory cache', e);
+  _db = initializeFirestore(app, { localCache: memoryLocalCache() });
+}
+export const db = _db;

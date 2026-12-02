@@ -16,7 +16,11 @@ const D = {
     downloading: 'ডাউনলোড হচ্ছে…', update_fail: 'আপডেট ব্যর্থ হয়েছে', version: 'ভার্সন', native_only: 'শুধু অ্যাপে আপডেট করা যায়', later: 'পরে',
     report_title: 'বাকির রিপোর্ট', rp_period: 'সময়', rp_all: 'সব সময়', rp_month: 'নির্দিষ্ট মাস', rp_make: 'A4 PDF রিপোর্ট বানান', rp_busy: 'রিপোর্ট তৈরি হচ্ছে…', rp_done: 'রিপোর্ট তৈরি হয়েছে', rp_hint: 'রিপোর্টে: সারসংক্ষেপ, বাকির তালিকা, পরিশোধের তালিকা, গ্রামভিত্তিক হিসাব',
     online: 'অনলাইন', offline: 'অফলাইন', customers: 'কাস্টমার', due_list: 'বাকির তালিকা', paid_list: 'পরিশোধিত তালিকা', summary: 'সারসংক্ষেপ', village_wise: 'গ্রামভিত্তিক হিসাব', aging: 'কত দিন ধরে বাকি',
-    d0_7: '০–৭ দিন', d8_30: '৮–৩০ দিন', d31_90: '৩১–৯০ দিন', d90p: '৯০+ দিন', page: 'পৃষ্ঠা', generated: 'তৈরির তারিখ', sr: 'ক্র.', entries_n: 'মোট এন্ট্রি', paid_total: 'মোট আদায়', no_village: 'গ্রাম নেই', due_amt: 'বাকি', paid_amt: 'আদায়', since: 'তারিখ', period: 'সময়কাল'
+    d0_7: '০–৭ দিন', d8_30: '৮–৩০ দিন', d31_90: '৩১–৯০ দিন', d90p: '৯০+ দিন', page: 'পৃষ্ঠা', generated: 'তৈরির তারিখ', sr: 'ক্র.', entries_n: 'মোট এন্ট্রি', paid_total: 'মোট আদায়', no_village: 'গ্রাম নেই', due_amt: 'বাকি', paid_amt: 'আদায়', since: 'তারিখ', period: 'সময়কাল',
+    part_pay: 'আংশিক পরিশোধ', pay_amt: 'কত টাকা পেলেন?', pay_left: 'বাকি থাকবে', pay_ok: 'পরিশোধ নিশ্চিত করুন', err_over: 'বাকির চেয়ে বেশি টাকা দেওয়া যাবে না', pay_full_hint: 'পুরো টাকা দিলে এন্ট্রি “পরিশোধ” হয়ে যাবে',
+    cust_total: 'এই কাস্টমারের মোট বাকি', err_phone: 'সঠিক মোবাইল নম্বর দিন', err_big: 'টাকার পরিমাণ অনেক বেশি', pick_cust: 'আগের কাস্টমার', all_names: 'সব নাম দেখুন', hide_names: 'বন্ধ করুন', year: 'সাল',
+    install_app: 'কম্পিউটারে অ্যাপ হিসেবে ইনস্টল করুন', install_short: 'ইনস্টল', installed_app: 'অ্যাপ হিসেবে চালু আছে ✓', install_hint: 'Chrome / Edge এ ঠিকানা বারের ডানে ইনস্টল আইকন বা মেনু (⋮) → “Install বাকি খাতা” চাপুন।',
+    new_ver: 'নতুন ভার্সন এসেছে', reload: 'রিলোড', web_auto: 'ওয়েব ভার্সন নিজে নিজেই আপডেট হয়', web_checking: 'আপডেট খোঁজা হচ্ছে…', web_ver: 'ওয়েব', restore_skipped: '{n} টি ভুল এন্ট্রি বাদ দেওয়া হয়েছে', part_paid_toast: 'আংশিক পরিশোধ সংরক্ষিত হয়েছে', amt_words: 'টাকা'
   },
   en: {
     app: 'Baki Khata', login: 'Login', signup: 'Create account', email: 'Email', password: 'Password',
@@ -35,7 +39,11 @@ const D = {
     downloading: 'Downloading…', update_fail: 'Update failed', version: 'Version', native_only: 'Updates work in the app only', later: 'Later',
     report_title: 'Due report', rp_period: 'Period', rp_all: 'All time', rp_month: 'Specific month', rp_make: 'Create A4 PDF report', rp_busy: 'Creating report…', rp_done: 'Report created', rp_hint: 'Includes: summary, due list, paid list, village-wise totals',
     online: 'Online', offline: 'Offline', customers: 'Customers', due_list: 'Due list', paid_list: 'Paid list', summary: 'Summary', village_wise: 'Village-wise', aging: 'Age of dues',
-    d0_7: '0–7 days', d8_30: '8–30 days', d31_90: '31–90 days', d90p: '90+ days', page: 'Page', generated: 'Generated', sr: 'No.', entries_n: 'Total entries', paid_total: 'Total collected', no_village: 'No village', due_amt: 'Due', paid_amt: 'Paid', since: 'Date', period: 'Period'
+    d0_7: '0–7 days', d8_30: '8–30 days', d31_90: '31–90 days', d90p: '90+ days', page: 'Page', generated: 'Generated', sr: 'No.', entries_n: 'Total entries', paid_total: 'Total collected', no_village: 'No village', due_amt: 'Due', paid_amt: 'Paid', since: 'Date', period: 'Period',
+    part_pay: 'Partial payment', pay_amt: 'Amount received', pay_left: 'Remaining due', pay_ok: 'Confirm payment', err_over: 'Cannot be more than the due amount', pay_full_hint: 'Paying the full amount marks the entry as paid',
+    cust_total: 'Total due of this customer', err_phone: 'Enter a valid phone number', err_big: 'Amount is too large', pick_cust: 'Previous customers', all_names: 'Show all names', hide_names: 'Hide', year: 'Year',
+    install_app: 'Install as a desktop app', install_short: 'Install', installed_app: 'Running as an app ✓', install_hint: 'In Chrome / Edge click the install icon at the right of the address bar, or menu (⋮) → “Install Baki Khata”.',
+    new_ver: 'A new version is ready', reload: 'Reload', web_auto: 'The web version updates itself', web_checking: 'Checking for update…', web_ver: 'web', restore_skipped: '{n} invalid entries skipped', part_paid_toast: 'Partial payment saved', amt_words: 'Taka'
   }
 };
 let lang = 'bn';
