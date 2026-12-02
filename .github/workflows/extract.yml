@@ -1,1 +1,49 @@
+name: Extract ZIP
 
+# repo-র root-এ কোনো .zip আপলোড করলে এটি চলবে, ফাইল extract করে commit করবে,
+# zip মুছে দেবে এবং build.yml চালু করে দেবে।
+on:
+  push:
+    branches: [main]
+    paths: ['*.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract uploaded zip
+        run: |
+          shopt -s nullglob
+          ZIPS=(*.zip)
+          if [ ${#ZIPS[@]} -eq 0 ]; then echo "No zip found"; exit 0; fi
+          rm -rf _x && mkdir _x
+          for Z in "${ZIPS[@]}"; do unzip -q -o "$Z" -d _x; done
+          SRC=_x
+          # zip-এর ভেতরে একটাই ফোল্ডার থাকলে তার ভেতরের ফাইলগুলো root-এ আসবে
+          if [ "$(ls -A _x | wc -l)" -eq 1 ] && [ -d "_x/$(ls -A _x)" ]; then SRC="_x/$(ls -A _x)"; fi
+          rsync -a --exclude '.git' --exclude '.github' "$SRC"/ ./
+          rm -rf _x "${ZIPS[@]}"
+
+      - name: Commit extracted files
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git commit -m "Extract uploaded zip"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Start APK build
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref main || echo "build.yml পাওয়া যায়নি — আগে .github/workflows/build.yml আপলোড করুন"
