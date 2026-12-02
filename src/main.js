@@ -15,6 +15,7 @@ import { t, getLang, setLang } from './i18n.js';
 
 Chart.register(...registerables);
 
+const LOGO = import.meta.env.BASE_URL + 'logo.png';
 const GH_REPO = import.meta.env.VITE_GH_REPO || '';
 const NATIVE = Capacitor.isNativePlatform();
 const $ = (s) => document.querySelector(s);
@@ -90,7 +91,7 @@ const authErr = (e) => ({ 'auth/invalid-credential': 'e_cred', 'auth/wrong-passw
 
 function loginHTML() {
   const su = S.authMode === 'signup';
-  return `<div class="login"><img src="/logo.png" alt=""><h1>${t('app')}</h1>
+  return `<div class="login"><img src="${LOGO}" alt=""><h1>${t('app')}</h1>
   <div class="fld"><label>${t('email')}</label><input id="em" type="email" autocomplete="username" inputmode="email"></div>
   <div class="fld"><label>${t('password')}</label><input id="pw" type="password" autocomplete="${su ? 'new-password' : 'current-password'}"></div>
   <div class="err" id="aerr"></div>
@@ -111,10 +112,10 @@ async function doAuth(mode) {
 /* ---------- shell ---------- */
 function renderRoot() {
   const root = $('#app');
-  if (!S.ready) { root.innerHTML = '<div class="splash"><img src="/logo.png" alt=""></div>'; return; }
+  if (!S.ready) { root.innerHTML = `<div class="splash"><img src="${LOGO}" alt=""></div>`; return; }
   if (!S.user) { root.innerHTML = loginHTML(); return; }
   const tabs = [['home', 'nav_home'], ['list', 'nav_list'], ['report', 'nav_report'], ['settings', 'nav_settings']];
-  root.innerHTML = `<header class="top"><img src="/logo.png" alt=""><h1 id="shopname">${esc(S.settings.shop || t('app'))}</h1><span class="pill ${navigator.onLine ? '' : 'off'}" id="net">${navigator.onLine ? t('online') : t('offline')}</span></header>
+  root.innerHTML = `<header class="top"><img src="${LOGO}" alt=""><h1 id="shopname">${esc(S.settings.shop || t('app'))}</h1><span class="pill ${navigator.onLine ? '' : 'off'}" id="net">${navigator.onLine ? t('online') : t('offline')}</span></header>
   <main id="page"></main>
   <button class="fab" data-act="add" aria-label="${t('add')}">${ico('plus')}</button>
   <nav class="nav"><div>${tabs.map(([k, l]) => `<button data-act="tab" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${ico(k === 'home' ? 'home' : k === 'list' ? 'list' : k === 'report' ? 'report' : 'gear')}${t(l)}</button>`).join('')}</div></nav>`;

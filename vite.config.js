@@ -1,2 +1,3 @@
 import { defineConfig } from 'vite';
-export default defineConfig({ build: { chunkSizeWarningLimit: 2000 } });
+// base './' = relative paths: works on GitHub Pages sub-path (/baki-khata/), Vercel and inside the Android app.
+export default defineConfig({ base: './', build: { chunkSizeWarningLimit: 2000 } });
