@@ -25,3 +25,9 @@ Files inside `.github/` are NOT copied from the zip — upload workflow `.yml` f
 
 ## Local run
 `npm install && npm run dev`
+
+## v1.2 — Orders & purchase list
+- **অর্ডার tab:** customer name + phone, several items, advance (জমা), price can be set later, payments history, status (অপেক্ষায় → মাল এসেছে → সম্পন্ন), one receipt (A5 PDF) per order, call / WhatsApp / SMS buttons. At handover any remaining due can be moved to the dues book.
+- **মাল tab:** the shop's own wanted items + items of waiting customer orders, merged into one list (PDF / copy / WhatsApp).
+- Stored in Firestore under `users/{uid}/orders` and `users/{uid}/stock` (covered by the existing rules). Backup/restore includes both.
+- **Refund / cancel:** advance larger than the price -> "to refund" with a refund button. Goods not available -> "অর্ডার বাতিল": the advance is returned now or later (it stays on the dashboard "refund" reminder until given back) and the order's items leave the purchase list.

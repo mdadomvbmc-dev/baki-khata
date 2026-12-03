@@ -61,3 +61,40 @@ export function makeKeyer(entries) {
     return 'n:' + n;
   };
 }
+
+/** Round to 2 decimals (money / quantity) without float noise. */
+export const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
+/** Split an array into pages; always returns at least one (empty) page. */
+export const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o.length ? o : [[]]; };
+
+/** Fill {placeholders} in one pass (a value that itself contains "{x}" is never re-expanded). */
+export const fillTpl = (tpl, vars) => String(tpl).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+
+/* ---------- customer orders ---------- */
+/** Total received so far on an order (advance + later payments). */
+export const paidSum = (o) => round2((o.pays || []).reduce((s, p) => s + (Number(p.a) || 0), 0));
+/**
+ * What the customer still owes: null while the price is not decided yet.
+ * Negative = money we must give back. A cancelled order owes nothing, so every taka paid is to be returned.
+ */
+export const orderDue = (o) => (o.status === 'cancelled' ? round2(-paidSum(o)) : o.price == null ? null : round2(o.price - paidSum(o) - (Number(o.moved) || 0)));
+
+/**
+ * One purchase list from the shop's own wanted items + the items of waiting customer orders.
+ * Same item name (ignoring case/extra spaces) = one row with the summed quantity.
+ * -> [{ name, q, shop, cust, who: [[customerName, qty], ...] }] sorted by name
+ */
+export function mergeItems(shopItems, orders) {
+  const m = new Map();
+  const row = (name) => { const k = normName(name); if (!m.has(k)) m.set(k, { name: cleanName(name), q: 0, shop: 0, cust: 0, who: new Map() }); return m.get(k); };
+  for (const s of shopItems) { const r = row(s.name); r.q += s.qty; r.shop += s.qty; }
+  for (const o of orders) {
+    for (const i of o.items) {
+      const r = row(i.n); r.q += i.q; r.cust += i.q;
+      const w = normName(o.name); const prev = r.who.get(w) || [cleanName(o.name), 0]; prev[1] += i.q; r.who.set(w, prev);
+    }
+  }
+  return [...m.values()].map((r) => ({ ...r, q: round2(r.q), shop: round2(r.shop), cust: round2(r.cust), who: [...r.who.values()].map(([n, q]) => [n, round2(q)]) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'bn'));
+}
