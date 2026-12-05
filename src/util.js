@@ -28,13 +28,14 @@ export const cleanName = (s) => String(s ?? '').normalize('NFC').replace(/[\u200
 /** Phone as it should be stored: English digits, keeps a leading + and tidies spaces. */
 export const cleanPhone = (s) => bnToEn(s).replace(/[^\d+]/g, '').replace(/(?!^)\+/g, '');
 
-/** International form for wa.me (Bangladesh aware). */
-export const intl = (p) => {
-  const d = digits(p);
-  if (d.startsWith('880')) return d;
-  if (d.startsWith('0')) return '88' + d;
-  if (d.length === 10 && d.startsWith('1')) return '880' + d;
-  return d;
+/** International form for wa.me / SMS. `cc` = country code (default Bangladesh 880). */
+export const intl = (p, cc = '880') => {
+  let d = digits(p);
+  const c = digits(cc) || '880';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.startsWith(c)) return d;
+  if (d.startsWith('0')) return c + d.slice(1);
+  return c + d;
 };
 
 /**
@@ -98,3 +99,12 @@ export function mergeItems(shopItems, orders) {
   return [...m.values()].map((r) => ({ ...r, q: round2(r.q), shop: round2(r.shop), cust: round2(r.cust), who: [...r.who.values()].map(([n, q]) => [n, round2(q)]) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'bn'));
 }
+
+/** Short one-line text, cut at `n` characters. */
+export const clip = (s, n) => { const a = [...String(s ?? '')]; return a.length > n ? a.slice(0, n - 1).join('') + '…' : a.join(''); };
+
+/* ---------- validation helpers used when restoring a backup ---------- */
+export const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
+export const isId = (s) => /^[A-Za-z0-9_-]{1,100}$/.test(String(s ?? ''));
+/** Amount that may be negative (a refund); invalid -> 0. */
+export const signed = (v) => { const x = String(v ?? '').trim(), neg = x.startsWith('-'), n = parseAmount(neg ? x.slice(1) : x); return Number.isNaN(n) ? 0 : neg ? -n : n; };
