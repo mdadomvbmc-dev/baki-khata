@@ -12,8 +12,9 @@ import { collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot, writ
 import { Chart, registerables } from 'chart.js';
 import { auth, db } from './firebase.js';
 import { t, getLang, setLang } from './i18n.js';
-import { bnToEn, digits, parseAmount, normName, cleanName, cleanPhone, intl, makeKeyer, isDate, isId, round2, chunk, clip } from './util.js';
+import { bnToEn, digits, parseAmount, normName, cleanName, cleanPhone, intl, makeKeyer, isDate, isId, isTime, round2, chunk, clip } from './util.js';
 import { initOrders } from './orders.js';
+import { initReminders } from './remind.js';
 
 Chart.register(...registerables);
 Chart.defaults.font.family = "'Hind Siliguri', system-ui, sans-serif";
@@ -28,10 +29,10 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.ge
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------- settings (synced to Firestore, cached locally so the theme is instant) ---------- */
-const DEF = { shop: '', shopPhone: '', shopAddr: '', msg: '', orderMsg: '', cc: '880', cur: '৳', digits: 'bn', sort: 'old', warn: 7, danger: 30, theme: 'green', mode: 'auto', fs: 'm', repNote: '' };
+const DEF = { shop: '', shopPhone: '', shopAddr: '', msg: '', orderMsg: '', remOn: 'on', remTime: '09:00', remPromise: 'on', cc: '880', cur: '৳', digits: 'bn', sort: 'old', warn: 7, danger: 30, theme: 'green', mode: 'auto', fs: 'm', repNote: '' };
 const PAL = { green: ['#0a5c2e', '#1faa3b', '#e8f5ec', '#17301f'], blue: ['#0b4f8a', '#2a8be0', '#e6f1fb', '#162a3d'], purple: ['#5b2a86', '#9a5fd0', '#f1e9f9', '#2a1d3a'], orange: ['#b34700', '#f08a24', '#fdf0e3', '#3a2514'], teal: ['#0b5c5c', '#1fb0a6', '#e3f5f3', '#143331'], red: ['#8a1f1f', '#d94a4a', '#fbeaea', '#3a1d1d'] };
 const readCache = () => { try { return JSON.parse(localStorage.getItem('bk_settings')) || {}; } catch { return {}; } };
-const S = { user: null, ready: false, entries: [], orders: [], stock: [], settings: { ...DEF, ...readCache() }, tab: 'home', status: 'due', group: false, q: '', village: '', month: today().slice(0, 7), authMode: 'login', unsubs: [], charts: [], sheetOpen: false, locked: false, hiddenAt: 0, rpPeriod: 'all', rpMonth: today().slice(0, 7), ins: null, reg: null, sugAll: false, sugList: [], payId: '', oseg: 'orders', ordTab: 'pending', stMode: 'all', oq: '' };
+const S = { user: null, ready: false, entries: [], orders: [], stock: [], settings: { ...DEF, ...readCache() }, tab: 'home', status: 'due', group: false, q: '', village: '', month: today().slice(0, 7), authMode: 'login', unsubs: [], charts: [], sheetOpen: false, locked: false, hiddenAt: 0, rpPeriod: 'all', rpMonth: today().slice(0, 7), ins: null, reg: null, sugAll: false, sugList: [], payId: '', oseg: 'orders', ordTab: 'pending', stMode: 'all', oq: '', rems: [], remTab: 'open' };
 
 function applyTheme() {
   const s = S.settings, p = PAL[s.theme] || PAL.green;
@@ -42,12 +43,14 @@ function applyTheme() {
   r.style.fontSize = { s: '14.5px', m: '16px', l: '18px' }[s.fs] || '16px';
   const mt = document.querySelector('meta[name=theme-color]'); if (mt) mt.content = p[0];
 }
-const syncShop = () => { const h = $('#shopname'); if (h) h.textContent = S.settings.shop || t('app'); };
+const shopCls = (s) => { const n = [...s].length; return n > 44 ? 'n4' : n > 28 ? 'n3' : n > 16 ? 'n2' : ''; };
+const syncShop = () => { const h = $('#shopname'), s = S.settings.shop || t('app'); if (h) { h.textContent = s; h.className = shopCls(s); } };
 const cacheSettings = () => { try { localStorage.setItem('bk_settings', JSON.stringify(S.settings)); } catch { /* ignore */ } };
 function setSetting(k, v, rerenderAll) {
   S.settings[k] = v; cacheSettings(); applyTheme();
   if (S.user) setDoc(settingsDoc(), { [k]: v }, { merge: true }).catch(fail);
   syncShop();
+  if (k.startsWith('rem')) R.sync();
   toast(t('saved'));
   if (rerenderAll) { const y = window.scrollY; renderRoot(); window.scrollTo(0, y); }
 }
@@ -153,10 +156,11 @@ function norm(id, v) {
 }
 function subscribe(uid) {
   unsubscribeAll();
-  const sub = (name, fn) => S.unsubs.push(onSnapshot(collection(db, 'users', uid, name), (snap) => { fn(snap.docs.map((d) => [d.id, d.data()])); refresh(); }, fail));
+  const sub = (name, fn) => S.unsubs.push(onSnapshot(collection(db, 'users', uid, name), (snap) => { fn(snap.docs.map((d) => [d.id, d.data()])); refresh(); R.updateBell(); R.sync(); }, fail));
   sub('entries', (r) => { S.entries = r.map(([id, v]) => norm(id, v)); });
   sub('orders', (r) => { S.orders = r.map(([id, v]) => O.normOrder(id, v)); });
   sub('stock', (r) => { S.stock = r.map(([id, v]) => O.normStock(id, v)); });
+  sub('reminders', (r) => { S.rems = r.map(([id, v]) => R.normRem(id, v)); });
   S.unsubs.push(onSnapshot(settingsDoc(), (snap) => {
     if (!snap.exists()) return;
     S.settings = { ...DEF, ...snap.data() }; cacheSettings(); applyTheme();
@@ -184,7 +188,7 @@ async function tryUnlock(v) {
 /* ---------- auth ---------- */
 onAuthStateChanged(auth, (u) => {
   S.user = u; S.ready = true;
-  if (u) { subscribe(u.uid); setTimeout(() => checkUpdate(false), 2500); } else { unsubscribeAll(); S.entries = []; S.orders = []; S.stock = []; closeSheet(); }
+  if (u) { subscribe(u.uid); R.start(); setTimeout(() => checkUpdate(false), 2500); } else { R.stop(); unsubscribeAll(); S.entries = []; S.orders = []; S.stock = []; S.rems = []; closeSheet(); }
   renderRoot();
 });
 const authErr = (e) => ({ 'auth/invalid-credential': 'e_cred', 'auth/wrong-password': 'e_cred', 'auth/user-not-found': 'e_cred', 'auth/invalid-email': 'e_cred', 'auth/email-already-in-use': 'e_email_used', 'auth/weak-password': 'e_weak', 'auth/network-request-failed': 'e_net' }[e.code]);
@@ -213,7 +217,7 @@ function renderRoot() {
   const root = $('#app');
   if (!S.ready) { root.innerHTML = `<div class="splash"><img src="${LOGO}" alt=""></div>`; return; }
   if (!S.user) { root.innerHTML = loginHTML(); return; }
-  root.innerHTML = `<header class="top"><img src="${LOGO}" alt=""><h1 id="shopname">${esc(S.settings.shop || t('app'))}</h1><span id="insSlot">${installPillHTML()}</span><span class="pill ${navigator.onLine ? '' : 'off'}" id="net">${navigator.onLine ? t('online') : t('offline')}</span></header>
+  root.innerHTML = `<header class="top"><img src="${LOGO}" alt=""><h1 id="shopname" class="${shopCls(S.settings.shop || t('app'))}">${esc(S.settings.shop || t('app'))}</h1>${R.bellHTML()}<span id="insSlot">${installPillHTML()}</span><span class="pill ${navigator.onLine ? '' : 'off'}" id="net">${navigator.onLine ? t('online') : t('offline')}</span></header>
   <main id="page"></main>
   <button class="fab" data-act="add" aria-label="${t('add')}">${ico('plus')}</button>
   <nav class="nav"><div>${TABS.map(([k, l]) => `<button data-act="tab" data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${ico(k)}${t(l)}</button>`).join('')}</div></nav>`;
@@ -226,8 +230,10 @@ function renderPage() {
   if (S.tab === 'home') { p.innerHTML = homeHTML(); drawCharts(); }
   else if (S.tab === 'list') { p.innerHTML = listHTML(); renderResults(); }
   else if (S.tab === 'orders') { p.innerHTML = O.pageHTML(); O.after(); }
+  else if (S.tab === 'remind') { p.innerHTML = `<div class="pgh"><button type="button" class="btn sec" data-act="r_back" aria-label="${esc(t('back'))}">‹</button><h2>${t('r_title')}</h2></div>` + R.pageHTML(); R.after(); }
   else if (S.tab === 'report') p.innerHTML = reportHTML();
-  else p.innerHTML = settingsHTML();
+  else { p.innerHTML = settingsHTML(); R.fillSettingsCard(); }
+  const fab = $('.fab'); if (fab) fab.style.display = S.tab === 'report' || S.tab === 'settings' ? 'none' : '';
   window.scrollTo(0, 0);
 }
 function rerender(top) { const y = window.scrollY; renderPage(); if (!top) window.scrollTo(0, y); }
@@ -235,6 +241,7 @@ function refresh() {
   if (!S.user || !$('#page')) return;
   if (S.tab === 'list') renderResults();
   else if (S.tab === 'orders') O.refresh();
+  else if (S.tab === 'remind') rerender();
   else if (S.tab === 'home') {
     const a = document.activeElement; if (a && a.closest && a.closest('#page') && /SELECT|INPUT/.test(a.tagName)) return; // don't close an open month list
     rerender();
@@ -253,7 +260,7 @@ function homeHTML() {
   const over = new Set(due.filter((e) => e.promise && e.promise < td).map(custKey)).size;
   if (!E.length && !S.orders.length) return `<div class="hero"><small>${t('total_due')}</small><b>${money(0)}</b></div><div class="empty"><i>📒</i>${t('start_hint')}</div>`;
   return `<div class="hero"><small>${t('total_due')}</small><b>${money(sumBy(due, (e) => e.rem))}</b><div class="hsub"><span>${num(Object.keys(agg).length)} ${t('customers')}</span><span>${t('items', { n: num(due.length) })}</span></div></div>
-  ${O.dashHTML()}
+  ${O.dashHTML()}${R.dashHTML()}
   ${over ? `<div class="card" style="border-left:4px solid var(--red)"><b style="color:var(--red)">⏰ ${t('promise_n', { n: num(over) })}</b></div>` : ''}
   <div class="mrow"><label>${t('month')}</label>${monthPicker('mon', m)}</div>
   <div class="grid"><div class="stat"><small>${t('given')}</small><b>${money(given)}</b></div><div class="stat green"><small>${t('collected')}</small><b>${money(coll)}</b></div></div>
@@ -401,7 +408,7 @@ function saveEntry(id) {
 const custDues = (e) => { const k = custKey(e); return S.entries.filter((x) => x.status === 'due' && custKey(x) === k); };
 function fillMsg(e) {
   const L = custDues(e), oldest = L.reduce((a, x) => (x.date < a ? x.date : a), L[0] ? L[0].date : e.date);
-  const vars = { name: e.name, amount: num(e.rem), total: num(sumBy(L, (x) => x.rem)), days: daysAgo(oldest), shop: S.settings.shop || t('app') };
+  const vars = { name: e.name, amount: num(e.rem), total: num(sumBy(L, (x) => x.rem)), days: num(daysAgo(oldest)), shop: S.settings.shop || t('app') };
   return (S.settings.msg || t('defmsg')).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 }
 function writePays(e, pays) { updateDoc(entryDoc(e.id), { payments: pays, status: 'due' }).catch(fail); closeSheet(); toast(t('saved')); }
@@ -409,7 +416,7 @@ function writePays(e, pays) { updateDoc(entryDoc(e.id), { payments: pays, status
 function contactHTML(r, msg, src) {
   const dis = digits(r.phone) ? '' : 'disabled', a = `data-src="${src}" data-id="${esc(r.id)}"`;
   return `<div class="fld" style="margin-top:14px"><label>${t('message')}</label><textarea id="msg">${esc(msg)}</textarea></div>
-  <div class="row" style="margin-bottom:8px"><button class="btn wa" ${dis} data-act="wa" ${a}>${t('whatsapp')}</button><button class="btn" ${dis} data-act="sms" ${a}>${t('sms')}</button><button class="btn gold" ${dis} data-act="call" ${a}>${t('call')}</button><button class="btn sec" data-act="copy">${t('copy')}</button></div>`;
+  <div class="ct"><button class="btn wa" ${dis} data-act="wa" ${a}>${t('whatsapp')}</button><button class="btn" ${dis} data-act="sms" ${a}>${t('sms')}</button><button class="btn gold" ${dis} data-act="call" ${a}>${t('call')}</button><button class="btn sec" data-act="copy">${t('copy')}</button></div>`;
 }
 function detailSheet(e) {
   S.payId = e.id;
@@ -425,7 +432,7 @@ function detailSheet(e) {
   ${due ? `<div class="card" style="box-shadow:none;border:1.5px solid var(--bd);margin:14px 0 0"><div class="row"><div class="fld"><label>${t('pay_amt')}</label><input id="pay_amt" type="text" inputmode="decimal" autocomplete="off" value="${e.rem}"></div><div class="fld"><label>${t('date')}</label><input id="pay_date" type="date" value="${today()}"></div></div><div class="hint" id="pay_hint"></div><div class="err" id="perr3"></div>
   <div class="row"><button class="btn" data-act="addpay" data-id="${esc(e.id)}">${t('pay_add')}</button><button class="btn sec" data-act="payfull" data-id="${esc(e.id)}">${t('pay_full')}</button></div></div>
   ${contactHTML(e, fillMsg(e), 'e')}` : ''}
-  <div class="row" style="margin-top:8px"><button class="btn sec" data-act="editEntry" data-id="${esc(e.id)}">${t('edit')}</button><button class="btn red" data-act="delEntry" data-id="${esc(e.id)}">${t('delete')}</button></div>`);
+  <div class="row" style="margin-top:8px">${due ? `<button class="btn sec" data-act="r_new" data-title="${esc(t('r_for_due', { name: e.name }))}" data-name="${esc(e.name)}" data-phone="${esc(e.phone)}">⏰ ${t('r_add_from')}</button>` : ''}<button class="btn sec" data-act="editEntry" data-id="${esc(e.id)}">${t('edit')}</button><button class="btn red" data-act="delEntry" data-id="${esc(e.id)}">${t('delete')}</button></div>`);
   if (due) amtHint('pay_amt', 'pay_hint', e.rem);
 }
 function confirmSheet(msg, act, id, label) { openSheet(`<h2>${msg}</h2><div class="row"><button class="btn sec" data-act="close">${t('cancel')}</button><button class="btn red" data-act="${act}" data-id="${esc(id || '')}">${label}</button></div>`); }
@@ -496,6 +503,7 @@ function settingsHTML() {
   ${seg('digits', t('digits'), [['bn', t('digits_bn')], ['en', t('digits_en')]])}${inp('cur', t('currency'), 'maxlength="4"')}</div>
   <div class="card"><h3>${t('s_list')}</h3>${seg('sort', t('sort'), [['old', t('sort_old')], ['new', t('sort_new')], ['amt', t('sort_amt')]])}
   <div class="row">${inp('warn', t('warn_days'), 'inputmode="numeric"')}${inp('danger', t('danger_days'), 'inputmode="numeric"')}</div></div>
+  <div class="card" id="remSet"></div>
   <div class="card"><h3>${t('s_sec')}</h3><button class="btn sec full" data-act="${hasPin() ? 'pinoff' : 'pinset'}">${hasPin() ? t('pin_remove') : t('pin_set')}</button><p class="hint">${t('pin_hint')}</p></div>
   <div class="card"><h3>${t('s_data')}</h3><p class="hint" style="margin:0 0 10px">${t('backup_hint')}</p><div class="row"><button class="btn sec" data-act="backup">${t('backup')}</button><button class="btn sec" data-act="restorePick">${t('restore')}</button><button class="btn sec" data-act="csv">${t('export_csv')}</button></div><input type="file" id="rf" accept=".json,application/json" hidden></div>
   ${NATIVE ? '' : `<div class="card" id="insSet">${installCardHTML()}</div>`}
@@ -510,6 +518,8 @@ const cleanSettings = (j) => {
   if (['old', 'new', 'amt'].includes(j.sort)) o.sort = j.sort;
   if (PAL[j.theme]) o.theme = j.theme;
   if (['auto', 'light', 'dark'].includes(j.mode)) o.mode = j.mode;
+  ['remOn', 'remPromise'].forEach((k) => { if (['on', 'off'].includes(j[k])) o[k] = j[k]; });
+  if (isTime(j.remTime)) o.remTime = j.remTime;
   if (['s', 'm', 'l'].includes(j.fs)) o.fs = j.fs;
   ['warn', 'danger'].forEach((k) => { const n = Math.round(Number(j[k])); if (n >= 1 && n <= 3650) o[k] = n; });
   return o;
@@ -517,7 +527,7 @@ const cleanSettings = (j) => {
 async function backup() {
   const data = { app: 'baki-khata', version: 3, exportedAt: new Date().toISOString(), settings: S.settings,
     entries: S.entries.map(({ rem, paid, status, paidDate, ...e }) => ({ ...e, status: 'due' })),
-    orders: S.orders, stock: S.stock };
+    orders: S.orders, stock: S.stock, reminders: S.rems };
   await saveBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `baki-khata-backup-${today()}.json`);
 }
 async function exportCsv() {
@@ -539,7 +549,7 @@ async function restore(file) {
   try {
     const j = JSON.parse(await file.text());
     if (j.app !== 'baki-khata' || !Array.isArray(j.entries)) throw new Error('bad');
-    const groups = [[j.entries, cleanEntry, entriesCol, entryDoc], [j.orders, O.cleanOrder, O.ordersCol, O.orderDoc], [j.stock, O.cleanStock, O.stockCol, O.stockDoc]]
+    const groups = [[j.entries, cleanEntry, entriesCol, entryDoc], [j.orders, O.cleanOrder, O.ordersCol, O.orderDoc], [j.stock, O.cleanStock, O.stockCol, O.stockDoc], [j.reminders, R.cleanRem, R.remsCol, R.remDoc]]
       .map(([raw, fn, col, dc]) => { const arr = Array.isArray(raw) ? raw : []; const good = arr.map(fn).filter(Boolean); return { good, col, dc, skipped: arr.length - good.length }; });
     const n = sumBy(groups, (g) => g.good.length), skipped = sumBy(groups, (g) => g.skipped);
     if (!n) throw new Error('empty');
@@ -605,9 +615,11 @@ window.addEventListener('appinstalled', () => { S.ins = null; refreshInstallUI()
 /* ---------- orders & stock module ---------- */
 const O = initOrders({ S, $, esc, t, num, money, today, fmtDate, toast, fail, openSheet, closeSheet, ico, shopHead, pageFoot, contactHTML, custFieldsHTML, readPerson, fixDigits, amtHint, pagesToPdf, copyText, shareText, entriesCol, rerender });
 
+const R = initReminders({ S, $, esc, t, num, money, toast, fail, openSheet, closeSheet, ico, go, intl, custFieldsHTML, rerender, nloc });
+
 /* ---------- events ---------- */
 let downOnOv = false; // a drag that starts inside a field and ends on the dark area must not close a sheet
-document.addEventListener('pointerdown', (ev) => { downOnOv = !!(ev.target.classList && ev.target.classList.contains('ov')); }, true);
+document.addEventListener('pointerdown', (ev) => { R.unlockAudio(); downOnOv = !!(ev.target.classList && ev.target.classList.contains('ov')); }, true);
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const act = el.dataset.act, id = el.dataset.id, ent = id ? S.entries.find((x) => x.id === id) : null;
@@ -624,7 +636,7 @@ document.addEventListener('click', (ev) => {
     case 'status': S.status = el.dataset.s; renderPage(); break;
     case 'group': S.group = !S.group; renderPage(); break;
     case 'gotoq': S.q = el.dataset.q; S.status = 'due'; S.group = false; S.village = ''; S.tab = 'list'; renderPage(); break;
-    case 'add': if (S.tab === 'orders') O.fab(); else formSheet(null); break;
+    case 'add': if (S.tab === 'orders') O.fab(); else if (S.tab === 'remind') R.fab(); else formSheet(null); break;
     case 'open': if (ent) detailSheet(ent); break;
     case 'editEntry': if (ent) formSheet(ent); break;
     case 'saveEntry': saveEntry(id); break;
@@ -662,7 +674,7 @@ document.addEventListener('click', (ev) => {
     }
     case 'pinremove': sha(bnToEn($('#pin1').value)).then((h) => { if (h === localStorage.getItem(PIN_KEY)) { localStorage.removeItem(PIN_KEY); closeSheet(); toast(t('pin_off')); renderPage(); } else $('#perr2').textContent = t('pin_wrong'); }).catch(fail); break;
     case 'logout': signOut(auth); break;
-    default: O.handle(act, el); break;
+    default: if (!O.handle(act, el)) R.handle(act, el); break;
   }
 });
 function rerenderRoot() { const y = window.scrollY; renderRoot(); window.scrollTo(0, y); }
@@ -689,6 +701,7 @@ document.addEventListener('change', (ev) => {
     if (k === 'warn' || k === 'danger') v = Math.max(1, parseInt(bnToEn(v), 10) || DEF[k]);
     else if (k === 'cc') v = digits(v) || DEF.cc;
     else if (k === 'cur') v = v || DEF.cur;
+    else if (k === 'remTime') v = isTime(v) ? v : DEF.remTime;
     else if (k === 'msg' && v === t('defmsg')) v = '';
     else if (['shop', 'shopPhone', 'shopAddr', 'repNote'].includes(k)) v = cleanName(v);
     setSetting(k, v, false);
@@ -720,7 +733,7 @@ window.addEventListener('online', netUpdate); window.addEventListener('offline',
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { S.hiddenAt = Date.now(); return; }
   if (hasPin() && !S.locked && S.hiddenAt && Date.now() - S.hiddenAt > 30000) showLock();
-  refresh();
+  refresh(); R.tick();
 });
 if (window.matchMedia) { const mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', () => { if (S.settings.mode === 'auto') { applyTheme(); refresh(); } }); }
 if (NATIVE) {

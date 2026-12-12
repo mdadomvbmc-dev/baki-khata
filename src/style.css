@@ -9,7 +9,8 @@ button{cursor:pointer}
 .splash{display:grid;place-items:center;height:100vh}.splash img{width:120px;border-radius:28px}
 .top{position:sticky;top:0;z-index:20;background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 14px;display:flex;align-items:center;gap:12px;border-radius:0 0 24px 24px;box-shadow:var(--sh)}
 .top img{width:40px;height:40px;border-radius:11px;background:#fff;flex:none}
-.top h1{margin:0;font-size:1.2rem;font-weight:700;flex:1;min-width:0;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top h1{margin:0;font-size:1.2rem;font-weight:700;flex:1;min-width:0;line-height:1.45;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.top h1.n2{font-size:1.05rem}.top h1.n3{font-size:.92rem;line-height:1.4}.top h1.n4{font-size:.8rem;line-height:1.35}
 .pill{font-size:.75rem;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.2);flex:none}.pill.off{background:var(--gold);color:#3b2d00}
 main{padding:14px}
 .card{background:var(--card);border-radius:20px;padding:15px;box-shadow:var(--sh);margin-bottom:14px}
@@ -109,7 +110,7 @@ textarea{min-height:92px;resize:vertical}
   .ov{align-items:center}.sh{max-width:560px;border-radius:24px;max-height:88vh;padding:22px 22px 24px}.sh::before{display:none}
   .fab{bottom:86px}
 }
-@media (max-width:360px){.stat b{font-size:1.05rem}.top h1{font-size:1.05rem}.nav button{font-size:.66rem}}
+@media (max-width:360px){.stat b{font-size:1.05rem}.nav button{font-size:.66rem}}
 /* ---- orders & stock ---- */
 .nav button{padding-left:0;padding-right:0}
 .tap{cursor:pointer}.no{color:var(--mut);font-weight:600}.note{margin:0 2px 10px;color:var(--mut);font-size:.8rem}
@@ -140,3 +141,19 @@ textarea{min-height:92px;resize:vertical}
 /* Bangla letters (matras above/below the line) need room: never clip single-line text with a tight line box */
 .mid b,.mid small,.top h1,.rt b,.rp td,.rp th{line-height:1.6}
 .rp td{height:31px}
+
+/* contact buttons: a grid, so Bangla labels never get cut */
+.ct{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.ct .btn{min-width:0;padding:11px 4px;font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:480px){.ct{grid-template-columns:repeat(2,minmax(0,1fr))}.ct .btn{font-size:.95rem}}
+/* reminders */
+.pgh{display:flex;align-items:center;gap:10px;margin-bottom:12px}.pgh h2{margin:0;font-size:1.2rem;color:var(--ac)}.pgh .btn{padding:6px 16px;font-size:1.3rem;line-height:1.2}
+.bellbtn{position:relative;flex:none;border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:50%;width:38px;height:38px;font-size:1.1rem;display:grid;place-items:center;padding:0}
+.bellbtn i{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;border-radius:99px;background:var(--red);color:#fff;font:700 .68rem/19px 'Hind Siliguri',sans-serif;font-style:normal;text-align:center;padding:0 4px}
+.it.over{border-left-color:var(--red)}
+.tgl{display:flex;align-items:center;gap:10px;margin:2px 0 12px;font-weight:600}.tgl input{width:22px;height:22px;flex:none;accent-color:var(--g2)}
+#ring{position:fixed;inset:0;z-index:160;pointer-events:none}#ring>.ov{pointer-events:auto;z-index:160}
+.ring{text-align:center;padding-top:6px}.ring .bell{font-size:3.2rem;animation:shake .6s infinite}.ring h2{margin:6px 0;font-size:1.35rem;color:var(--tx)}.ring p{margin:0 0 6px;color:var(--mut);overflow-wrap:anywhere}.ring small{color:var(--mut)}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(14deg)}75%{transform:rotate(-14deg)}}
+.btn svg{width:1.05em;height:1.05em;vertical-align:-.15em;margin-right:4px}
+.kv.tap span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.kv.tap b{flex:none}

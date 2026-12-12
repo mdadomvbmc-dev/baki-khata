@@ -160,13 +160,14 @@ export function initOrders(x) {
     openSheet(`<h2>#${num(o.no)} · ${esc(o.name)}</h2><span class="bd ${BADGE[st]}">${t('o_' + st)}</span>
     ${o.phone ? kv(t('phone'), esc(o.phone)) : ''}${o.village ? kv(t('village'), esc(o.village)) : ''}${kv(t('date'), fmtDate(o.date))}${o.note ? kv(t('note'), esc(o.note)) : ''}
     <div class="sub">${t('o_items_lbl')}</div>${o.items.map((i) => kv(esc(i.n), `× ${num(i.q)}`)).join('')}
-    <div class="sub">${t('o_total')}</div>${kv(t('o_total'), o.price == null ? t('o_price_unset') : money(o.price))}${kv(t('o_paid'), money(paid))}${o.moved > 0 ? kv(t('o_moved'), money(o.moved)) : ''}${kv(t('o_due'), dueTxt)}
+    <div class="sub">${t('o_sum')}</div>${kv(t('o_total'), o.price == null ? t('o_price_unset') : money(o.price))}${kv(t('o_paid'), money(paid))}${o.moved > 0 ? kv(t('o_moved'), money(o.moved)) : ''}${kv(t('o_due'), dueTxt)}
     ${o.pays.length ? `<div class="sub">${t('o_pays')}</div>${o.pays.map((p, k) => kv(fmtDate(p.d), `${payAmt(p)} <button type="button" class="x2" data-act="o_delpay" data-id="${id}" data-i="${k}" aria-label="${esc(t('delete'))}">×</button>`)).join('')}` : ''}
     ${open || st === 'cancelled' ? contactHTML(o, orderMsg(o), 'o') : '<div style="height:12px"></div>'}
     ${open || due < -0.004 ? `<div class="row" style="margin-bottom:8px">${money1}${open ? btn('o_amount', due == null ? t('o_set_price') : t('o_chg_price'), 'sec', 'data-kind="oprice"') : ''}</div>` : ''}
     <div class="row" style="margin-bottom:8px">${main}</div>
     ${open ? `<div class="row" style="margin-bottom:8px">${btn('o_cancel', t('o_cancel'), 'red')}</div>` : ''}
-    <div class="row">${btn('o_receipt', t('o_receipt'), 'sec')}${btn('o_edit', t('edit'), 'sec')}${btn('o_del', t('delete'), 'red')}</div>`);
+    <div class="row" style="margin-bottom:8px">${open ? `<button class="btn sec" data-act="r_new" data-title="${esc(t('r_for_order', { no: num(o.no), name: o.name }))}" data-name="${esc(o.name)}" data-phone="${esc(o.phone)}">⏰ ${t('r_add_from')}</button>` : ''}${btn('o_receipt', t('o_receipt'), 'sec')}</div>
+    <div class="row">${btn('o_edit', t('edit'), 'sec')}${btn('o_del', t('delete'), 'red')}</div>`);
   }
   const endOrder = (o, status, extra = {}) => { patch(o, { status, doneDate: today(), ...extra }); closeSheet(); toast(t(status === 'done' ? 'o_hand_ok' : 'o_cancel_ok')); };
   // goods not available: cancelled; the advance is returned now or later (it stays on the refund list until then)

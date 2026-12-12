@@ -108,3 +108,6 @@ export const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''));
 export const isId = (s) => /^[A-Za-z0-9_-]{1,100}$/.test(String(s ?? ''));
 /** Amount that may be negative (a refund); invalid -> 0. */
 export const signed = (v) => { const x = String(v ?? '').trim(), neg = x.startsWith('-'), n = parseAmount(neg ? x.slice(1) : x); return Number.isNaN(n) ? 0 : neg ? -n : n; };
+
+/** "HH:MM" (24 h) */
+export const isTime = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(s || ''));

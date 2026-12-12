@@ -1,15 +1,20 @@
 {
   "name": "baki-khata",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
   "dependencies": {
     "@capacitor-community/file-opener": "^7.0.1",
     "@capacitor/android": "^7.6.0",
     "@capacitor/app": "^7.1.0",
     "@capacitor/core": "^7.6.0",
     "@capacitor/filesystem": "^7.1.0",
+    "@capacitor/local-notifications": "^7.0.0",
     "@capacitor/share": "^7.0.0",
     "@fontsource/hind-siliguri": "^5.2.0",
     "chart.js": "^4.4.0",
