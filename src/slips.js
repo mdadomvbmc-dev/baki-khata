@@ -20,8 +20,8 @@ export function drawPage(ctx, L, page, scale, cut, label) {
     const i = page * 2 + side; if (i >= L.cols.length) break;
     const x0 = side * (W / 2) + M, { head, lh, x, w, small } = L;
     let y = TOP;
-    head.shop.forEach((s) => { text(s, x0 + CW / 2, y + head.shopLh / 2, head.shopSize, true, CW, 'center'); y += head.shopLh; });
-    head.title.forEach((s) => { text(s, x0 + CW / 2, y + lh / 2, L.fs, true, CW, 'center'); y += lh; });
+    text(head.shop.x, x0 + CW / 2, y + head.shopLh / 2, head.shop.s, true, CW, 'center'); y += head.shopLh;
+    text(head.title.x, x0 + CW / 2, y + lh / 2, head.title.s, true, CW, 'center'); y += lh;
     rule(x0, y + 2, 2, '#000'); y += 8;
     ctx.fillStyle = '#e9e9e9'; ctx.fillRect(x0, y, CW, lh + 2 * PAD);
     for (const k of ['no', 'name', 'qty', 'price']) head.cols[k].forEach((l) => text(l.x, x0 + x[k], y + PAD + lh / 2, l.s, true, w[k]));

@@ -37,6 +37,14 @@ function fit(measure, text, max, size, bold) {
   return wrap(measure, text, max, fontOf(s, bold)).map((x) => ({ x, s, bold }));
 }
 
+/** The largest size (up to `size`) at which the whole text fits on ONE line of width `max`. */
+function oneLine(measure, text, max, size) {
+  const x = String(text).replace(/\s+/g, ' ').trim(), w = measure(x, fontOf(size, true));
+  let s = w > max ? Math.max(1, Math.floor((size * max) / w)) : size;
+  while (s > 1 && measure(x, fontOf(s, true)) > max) s--;
+  return { x, s };
+}
+
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /**
@@ -58,15 +66,14 @@ export function layout(model, fs, measure) {
   const w = { no: noW, name: nameW, qty: qW, price: pW };
 
   // header repeated on every strip
-  const bigger = Math.round(fs * 1.3);
-  let shopSize = bigger, shop = wrap(measure, model.shop, CW, fontOf(shopSize, true));
-  while (shop.length > 2 && shopSize > small) { shopSize -= 1; shop = wrap(measure, model.shop, CW, fontOf(shopSize, true)); }
+  // shop name and heading are always ONE line each: a long one gets smaller instead of wrapping
+  const shop = oneLine(measure, model.shop, CW, Math.round(fs * 1.3));
   const head = {
-    shop, shopSize, shopLh: Math.round(shopSize * 1.45),
-    title: wrap(measure, model.title, CW, fontOf(fs, true)),
+    shop, shopLh: Math.round(shop.s * 1.5),
+    title: oneLine(measure, model.title, CW, fs),
     cols: Object.fromEntries(['no', 'name', 'qty', 'price'].map((k) => [k, w[k] ? fit(measure, model.heads[k], w[k], small, true).slice(0, 1) : []]))
   };
-  head.h = head.shop.length * head.shopLh + head.title.length * lh + 8 + (lh + 2 * PAD);
+  head.h = head.shopLh + lh + 8 + (lh + 2 * PAD);
   const footH = lh + 6;
   const avail = H - TOP - BOT - head.h - footH; // height for rows in one strip
 
