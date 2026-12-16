@@ -2,7 +2,9 @@
 // merged with the items of waiting customer orders.
 import { collection, doc, addDoc, setDoc, updateDoc, deleteDoc, writeBatch } from 'firebase/firestore';
 import { db } from './firebase.js';
-import { parseAmount, cleanName, cleanPhone, digits, normName, isDate, isId, signed, round2, chunk, fillTpl, paidSum, orderDue, mergeItems } from './util.js';
+import { initSlips } from './slips.js';
+import { initSlipList } from './slip-list.js';
+import { parseAmount, cleanName, cleanPhone, digits, normName, isDate, isId, signed, round2, chunk, clip, fillTpl, paidSum, orderDue, mergeItems } from './util.js';
 
 const ST = ['pending', 'ready', 'done', 'cancelled'];
 const OPEN = ['pending', 'ready']; // orders that are still running
@@ -10,13 +12,16 @@ const BADGE = { pending: 'mid2', ready: 'ok', done: 'dn', cancelled: 'bad' };
 const AMT = { opay: { title: 'o_take_pay', label: 'pay_amt', note: '' }, oprice: { title: 'o_set_price', label: 'o_price', note: 'o_price_hint' }, orefund: { title: 'o_do_refund', label: 'o_refund_amt', note: '' } };
 
 export function initOrders(x) {
-  const { S, $, esc, t, num, money, today, fmtDate, toast, fail, openSheet, closeSheet, ico, shopHead, pageFoot, contactHTML, custFieldsHTML, readPerson, fixDigits, amtHint, pagesToPdf, copyText, shareText, entriesCol, rerender } = x;
+  const { S, $, esc, t, num, money, today, fmtDate, toast, fail, openSheet, closeSheet, ico, shopHead, pageFoot, saveFiles, printPdf, contactHTML, custFieldsHTML, readPerson, fixDigits, amtHint, pagesToPdf, copyText, shareText, entriesCol, rerender } = x;
   const ordersCol = () => collection(db, 'users', S.user.uid, 'orders');
   const orderDoc = (id) => doc(db, 'users', S.user.uid, 'orders', id);
   const stockCol = () => collection(db, 'users', S.user.uid, 'stock');
   const stockDoc = (id) => doc(db, 'users', S.user.uid, 'stock', id);
   const $$ = (s) => [...document.querySelectorAll(s)];
   let amt = null; // the open amount sheet: { kind, id }
+
+  const slips = initSlips({ S, $, esc, t, toast, fail, ico, saveFiles, printPdf });
+  const list = initSlipList({ S, $, esc, t, num, toast, openSheet, closeSheet, ico, slips, stockItems: () => mergeItems(S.stock.filter((s) => !s.done), S.orders.filter((o) => o.status === 'pending')) });
 
   /* ---------- data shapes (whatever is stored, the app works with clean objects) ---------- */
   function normOrder(id, v) {
@@ -57,13 +62,14 @@ export function initOrders(x) {
   const segLabel = (s) => (OPEN.includes(s) ? `${t('o_' + s)} (${num(S.orders.filter((o) => o.status === s).length)})` : t('o_' + s));
   const refundTotal = (L) => round2(L.reduce((a, o) => a + Math.max(0, -(orderDue(o) || 0)), 0));
   function pageHTML() {
-    const top = `<div class="seg"><button data-act="o_seg" data-s="orders" class="${S.oseg === 'orders' ? 'on' : ''}">${t('o_seg_orders')}</button><button data-act="o_seg" data-s="stock" class="${S.oseg === 'stock' ? 'on' : ''}">${t('o_seg_stock')}</button></div>`;
+    const top = `<div class="seg"><button data-act="o_seg" data-s="orders" class="${S.oseg === 'orders' ? 'on' : ''}">${t('o_seg_orders')}</button><button data-act="o_seg" data-s="stock" class="${S.oseg === 'stock' ? 'on' : ''}">${t('o_seg_stock')}</button><button data-act="o_seg" data-s="slip" class="${S.oseg === 'slip' ? 'on' : ''}">${t('o_seg_slip')}</button></div>`;
+    if (S.oseg === 'slip') return top + list.pageHTML();
     if (S.oseg === 'stock') return top + `<div class="seg">${['all', 'shop', 'cust'].map((m) => `<button data-act="st_mode" data-m="${m}" class="${S.stMode === m ? 'on' : ''}">${t('st_' + m)}</button>`).join('')}</div>
-      <p class="note" id="st_h"></p><div class="row" id="st_act" style="margin-bottom:10px"><button class="btn sec" data-act="st_pdf">${t('st_pdf')}</button><button class="btn sec" data-act="st_copy">${t('st_copy')}</button><button class="btn wa" data-act="st_share">${t('st_share')}</button></div><div id="st_body"></div>`;
+      <p class="note" id="st_h"></p><div class="row" id="st_act" style="margin-bottom:10px"><button class="btn" data-act="st_slip">${ico('print')}${t('st_pdf')}</button><button class="btn sec" data-act="st_copy">${t('st_copy')}</button><button class="btn wa" data-act="st_share">${t('st_share')}</button></div><div id="st_body"></div>`;
     return top + `<div class="seg">${ST.map((s) => `<button data-act="o_status" data-s="${s}" class="${S.ordTab === s ? 'on' : ''}">${segLabel(s)}</button>`).join('')}</div>
       <input id="oq" type="search" placeholder="${esc(t('o_search'))}" value="${esc(S.oq)}" autocomplete="off" style="margin-bottom:10px"><div id="o_results"></div>`;
   }
-  const after = () => { if (S.oseg === 'stock') renderStock(); else renderResults(); };
+  const after = () => { if (S.oseg === 'stock') renderStock(); else if (S.oseg === 'orders') renderResults(); };
   function dashHTML() {
     if (!S.orders.length) return '';
     const c = (s) => S.orders.filter((o) => o.status === s).length;
@@ -92,9 +98,9 @@ export function initOrders(x) {
     $$('[data-act="o_status"]').forEach((b) => { b.classList.toggle('on', b.dataset.s === S.ordTab); b.textContent = segLabel(b.dataset.s); });
     const L = filteredOrders(), due = round2(L.reduce((a, o) => a + Math.max(0, orderDue(o) || 0), 0)), refund = refundTotal(L);
     const sum = OPEN.includes(S.ordTab) ? `<b>${t('o_due')}: ${money(due)}</b>` : refund > 0 ? `<b style="color:var(--red)">${t('o_refund')}: ${money(refund)}</b>` : '';
-    box.innerHTML = `<div class="bar"><span>${t('items', { n: num(L.length) })}</span>${sum}</div>` + (L.length ? `<div class="res">${L.map(orderRow).join('')}</div>` : `<div class="empty"><i>📝</i>${t('o_none')}</div>`);
+    box.innerHTML = `<div class="bar"><span>${t('items', { n: num(L.length) })}</span>${sum}</div>` + (L.length ? `<button class="btn sec full" data-act="o_slip" style="margin-bottom:10px">${ico('print')}${t('o_slip')}</button>` : '') + (L.length ? `<div class="res">${L.map(orderRow).join('')}</div>` : `<div class="empty"><i>📝</i>${t('o_none')}</div>`);
   }
-  const refresh = () => { if (S.oseg === 'stock') { if ($('#st_body')) renderStock(); else rerender(); } else if ($('#o_results')) renderResults(); else rerender(); };
+  const refresh = () => { if (S.oseg === 'slip') { if (!$('#slip_rows')) rerender(); } else if (S.oseg === 'stock') { if ($('#st_body')) renderStock(); else rerender(); } else if ($('#o_results')) renderResults(); else rerender(); };
 
   /* ---------- order form ---------- */
   const itemRow = (i = {}, first = false) => `<div class="irow"><input class="oi-n" ${first ? 'data-fa' : ''} placeholder="${esc(t('o_item_ph'))}" autocomplete="off" enterkeyhint="next" value="${esc(i.n)}"><input class="oi-q" type="text" inputmode="decimal" autocomplete="off" aria-label="${esc(t('o_qty'))}" value="${i.q ?? 1}"><button type="button" class="btn red x" data-act="o_delitem" aria-label="${esc(t('delete'))}">×</button></div>`;
@@ -285,14 +291,28 @@ export function initOrders(x) {
     if (more && !id) stockSheet(null); // keep typing the next item
   }
   const stockText = (rows) => `${t('st_title')} — ${S.settings.shop || t('app')}\n${fmtDate(today())}\n\n` + rows.map((r, i) => `${num(i + 1)}. ${r.name} — ${num(r.q)}`).join('\n');
-  async function stockPdf() {
-    const rows = stockRows(); if (!rows.length) { toast(t('st_none')); return; }
-    toast(t('rp_busy'));
-    const total = round2(rows.reduce((a, r) => a + r.q, 0)), parts = chunk(rows, 22);
-    const pages = parts.map((c, pi) => shopHead(t('st_title'), `${t('generated')}: ${fmtDate(today())}`) + `<h2>${t('st_' + S.stMode)}</h2><table><colgroup><col style="width:7%"><col style="width:40%"><col style="width:15%"><col style="width:38%"></colgroup><tr><th>${t('sr')}</th><th>${t('st_item')}</th><th class="r">${t('o_qty')}</th><th>${t('st_for')}</th></tr>${c.map((r, i) => `<tr><td>${num(pi * 22 + i + 1)}</td><td>${esc(r.name)}</td><td class="r">${num(r.q)}</td><td>${esc(whoText(r))}</td></tr>`).join('')}</table>${pi === parts.length - 1 ? `<div class="tot">${t('st_kinds', { n: num(rows.length) })} · ${t('st_total_q')}: ${num(total)}</div>` : ''}` + pageFoot(pi, parts.length));
-    await pagesToPdf(pages, { cls: 'rp', format: 'a4', mm: [210, 297], width: 794, name: `purchase-list-${today()}.pdf` });
-    toast(t('rp_done'));
+  /* ---------- 2-strip A4 slips of the stock list and of the orders shown ---------- */
+  const stockSource = () => {
+    const rows = stockRows(); if (!rows.length) return null;
+    return { id: 'stock', file: 'purchase-list', title: t('st_title'), toggles: [['qty', 'sl_qty'], ['price', 'sl_price'], ...(S.stMode === 'shop' ? [] : [['who', 'st_for']])],
+      build: (opt, label) => ({ qty: opt.qty, price: opt.price, blocks: rows.map((r, i) => ({ no: label(i + 1), name: r.name, qty: num(r.q), sub: opt.who && r.who.length ? whoText(r) : '' })) }) };
+  };
+  function orderSums(o) {
+    const due = orderDue(o), paid = `${t('o_paid')}: ${money(paidSum(o))}`;
+    if (due == null) return [`${t('o_price_unset')} • ${paid}`];
+    const rest = due < -0.004 ? `${t('o_refund')}: ${money(-due)}` : `${t('o_due')}: ${money(Math.max(0, due))}`;
+    return o.price == null ? [`${paid} • ${rest}`] : [`${t('o_total')}: ${money(o.price)} • ${paid} • ${rest}`];
   }
+  const orderSource = () => {
+    const L = filteredOrders(); if (!L.length) return null;
+    return { id: 'orders', file: 'order-list', title: `${t('o_list_t')} (${t('o_' + S.ordTab)})`, toggles: [['qty', 'sl_qty'], ['orderPhone', 'phone'], ['orderMoney', 'o_sum']],
+      build: (opt, label) => ({ qty: opt.qty, price: false, blocks: L.map((o) => ({
+        head: `#${num(o.no)} ${clip(o.name, 120)}`, cont: t('sl_cont'),
+        meta: [opt.orderPhone ? o.phone : '', clip(o.village, 80), fmtDate(o.date)].filter(Boolean).join(' • '),
+        items: o.items.map((i, k) => ({ no: label(k + 1), name: i.n, qty: num(i.q) })),
+        sums: opt.orderMoney ? orderSums(o) : [] })) }) };
+  };
+  const openSlips = (src) => { if (src) slips.open(src); else toast(t('sl_empty')); };
 
   /* ---------- events ---------- */
   function handle(act, el) {
@@ -336,14 +356,16 @@ export function initOrders(x) {
         chunk(L, 400).forEach((part) => { const b = writeBatch(db); part.forEach((z) => b.delete(stockDoc(z.id))); b.commit().catch(fail); });
         S.stock = S.stock.filter((z) => !z.done); closeSheet(); renderStock(); toast(t('deleted')); return true;
       }
-      case 'st_pdf': stockPdf().catch(fail); return true;
+      case 'st_slip': openSlips(stockSource()); return true;
+      case 'o_slip': openSlips(orderSource()); return true;
       case 'st_copy': { const r = stockRows(); if (r.length) copyText(stockText(r), t('st_copied')); return true; }
       case 'st_share': { const r = stockRows(); if (r.length) shareText(stockText(r)); return true; }
-      default: return false;
+      default: return slips.handle(act, el) || list.handle(act, el);
     }
   }
   function onInput(ev) {
     const el = ev.target, id = el.id;
+    if (slips.onInput(ev) || list.onInput(ev)) return true;
     if (id === 'oq') { S.oq = el.value; renderResults(); return true; }
     if (ev.isComposing) return false;
     if (id === 'o_amt') { fixDigits(el); amtLive(); return true; }
@@ -351,5 +373,5 @@ export function initOrders(x) {
     if (id === 'o_adv' || id === 's_qty' || el.classList.contains('oi-q')) { fixDigits(el); return true; }
     return false;
   }
-  return { normOrder, normStock, cleanOrder, cleanStock, ordersCol, orderDoc, stockCol, stockDoc, pageHTML, after, renderResults, refresh, dashHTML, handle, onInput, fab: () => (S.oseg === 'stock' ? stockSheet(null) : orderForm(null)) };
+  return { normOrder, normStock, cleanOrder, cleanStock, ordersCol, orderDoc, stockCol, stockDoc, pageHTML, after, renderResults, refresh, dashHTML, handle, onInput, onEnter: list.onEnter, closeSlips: slips.close, fab: () => (S.oseg === 'stock' ? stockSheet(null) : orderForm(null)) };
 }

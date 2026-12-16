@@ -7,6 +7,7 @@ import { App as CapApp } from '@capacitor/app';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { FileOpener } from '@capacitor-community/file-opener';
+import { Printer } from '@capgo/capacitor-printer';
 import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth';
 import { collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot, writeBatch } from 'firebase/firestore';
 import { Chart, registerables } from 'chart.js';
@@ -67,7 +68,7 @@ const daysAgo = (d) => { const t0 = new Date(); t0.setHours(0, 0, 0, 0); return 
 const fmtDate = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString(nloc(), { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const monthLabel = (m) => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo - 1, 1).toLocaleDateString(nloc(), { month: 'short', year: '2-digit' }); };
 const shiftMonth = (m, k) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + k, 1); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}`; };
-const ICONS = {
+const ICONS = { print: '<path d="M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>', image: '<path d="M4 4h16v16H4zM4 17l5-5 4 4 3-3 4 4M9 9h.01"/>',
   home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   orders: '<path d="M9 3h6a1 1 0 0 1 1 1v1h2a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h2V4a1 1 0 0 1 1-1z"/><path d="M9 12h6M9 16h4"/>',
   report: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h8"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>', plus: '<path d="M12 5v14M5 12h14"/>',
@@ -92,15 +93,37 @@ function monthPicker(id, val) {
 }
 const mpValue = (el) => `${el.querySelector('[data-mpy]').value}-${p2(el.querySelector('[data-mpm]').value)}`;
 function go(url) { if (/^https?:/.test(url) && !NATIVE) window.open(url, '_blank'); else window.location.href = url; }
-async function saveBlob(blob, name) {
+// write a blob into the app cache and return its file:// address (Android)
+async function cacheFile(blob, name) {
+  const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+  await Filesystem.writeFile({ path: name, data, directory: Directory.Cache });
+  return (await Filesystem.getUri({ path: name, directory: Directory.Cache })).uri;
+}
+// several files at once: downloads in a browser, one share sheet on the phone
+async function saveFiles(list) {
   if (!NATIVE) {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000); return;
+    for (const { blob, name } of list) {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      if (list.length > 1) await new Promise((r) => setTimeout(r, 400));
+    }
+    return;
   }
-  const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
-  await Filesystem.writeFile({ path: name, data: b64, directory: Directory.Cache });
-  const { uri } = await Filesystem.getUri({ path: name, directory: Directory.Cache });
-  await Share.share({ title: name, url: uri, dialogTitle: name });
+  const files = [];
+  for (const { blob, name } of list) files.push(await cacheFile(blob, name));
+  await Share.share({ title: list[0].name, files, dialogTitle: list[0].name });
+}
+const saveBlob = (blob, name) => saveFiles([{ blob, name }]);
+// phone: Android's print screen; browser: the page images are printed
+async function printPdf(makeBlob, images, name) {
+  if (NATIVE) { await Printer.printFile({ name, path: await cacheFile(await makeBlob(), name), mimeType: 'application/pdf' }); return; }
+  let box = $('#printroot');
+  if (!box) { box = document.createElement('div'); box.id = 'printroot'; document.body.appendChild(box); }
+  box.innerHTML = '';
+  await Promise.all(images.map((src) => { const i = new Image(); i.src = src; box.appendChild(i); return i.decode().catch(() => {}); }));
+  document.body.classList.add('printing');
+  window.addEventListener('afterprint', () => { document.body.classList.remove('printing'); box.innerHTML = ''; }, { once: true });
+  window.print();
 }
 async function copyText(v, msg) {
   try { if (!navigator.clipboard) throw new Error('no clipboard'); await navigator.clipboard.writeText(v); } catch {
@@ -168,7 +191,7 @@ function subscribe(uid) {
     if (S.tab !== 'settings') refresh();
   }, fail));
 }
-function unsubscribeAll() { S.unsubs.forEach((u) => u()); S.unsubs = []; }
+function unsubscribeAll() { O.closeSlips(); S.unsubs.forEach((u) => u()); S.unsubs = []; }
 
 /* ---------- app lock (PIN, this device only) ---------- */
 const hasPin = () => { try { return !!localStorage.getItem(PIN_KEY); } catch { return false; } };
@@ -233,7 +256,7 @@ function renderPage() {
   else if (S.tab === 'remind') { p.innerHTML = `<div class="pgh"><button type="button" class="btn sec" data-act="r_back" aria-label="${esc(t('back'))}">‹</button><h2>${t('r_title')}</h2></div>` + R.pageHTML(); R.after(); }
   else if (S.tab === 'report') p.innerHTML = reportHTML();
   else { p.innerHTML = settingsHTML(); R.fillSettingsCard(); }
-  const fab = $('.fab'); if (fab) fab.style.display = S.tab === 'report' || S.tab === 'settings' ? 'none' : '';
+  const fab = $('.fab'); if (fab) fab.style.display = S.tab === 'report' || S.tab === 'settings' || (S.tab === 'orders' && S.oseg === 'slip') ? 'none' : '';
   window.scrollTo(0, 0);
 }
 function rerender(top) { const y = window.scrollY; renderPage(); if (!top) window.scrollTo(0, y); }
@@ -613,7 +636,7 @@ window.addEventListener('beforeinstallprompt', (ev) => { ev.preventDefault(); S.
 window.addEventListener('appinstalled', () => { S.ins = null; refreshInstallUI(); toast(t('installed_app')); });
 
 /* ---------- orders & stock module ---------- */
-const O = initOrders({ S, $, esc, t, num, money, today, fmtDate, toast, fail, openSheet, closeSheet, ico, shopHead, pageFoot, contactHTML, custFieldsHTML, readPerson, fixDigits, amtHint, pagesToPdf, copyText, shareText, entriesCol, rerender });
+const O = initOrders({ S, $, esc, t, num, money, today, fmtDate, toast, fail, openSheet, closeSheet, ico, shopHead, pageFoot, contactHTML, custFieldsHTML, readPerson, fixDigits, amtHint, pagesToPdf, saveFiles, printPdf, copyText, shareText, entriesCol, rerender });
 
 const R = initReminders({ S, $, esc, t, num, money, toast, fail, openSheet, closeSheet, ico, go, intl, custFieldsHTML, rerender, nloc });
 
@@ -712,8 +735,9 @@ document.addEventListener('change', (ev) => {
 });
 document.addEventListener('keydown', (ev) => {
   const el = ev.target, id = el.id;
-  if (ev.key === 'Escape' && S.sheetOpen) { closeSheet(); return; }
+  if (ev.key === 'Escape') { if (S.sheetOpen) closeSheet(); else O.closeSlips(); return; }
   if (ev.key !== 'Enter' || ev.isComposing) return;
+  if (O.onEnter(ev)) return;
   if (id === 'pw') doAuth(S.authMode);
   else if (id === 'em') { ev.preventDefault(); $('#pw') && $('#pw').focus(); }
   else if (el.tagName === 'INPUT' && el.closest('#sheet')) {
@@ -737,7 +761,7 @@ document.addEventListener('visibilitychange', () => {
 });
 if (window.matchMedia) { const mq = window.matchMedia('(prefers-color-scheme: dark)'); if (mq.addEventListener) mq.addEventListener('change', () => { if (S.settings.mode === 'auto') { applyTheme(); refresh(); } }); }
 if (NATIVE) {
-  CapApp.addListener('backButton', () => { if (S.locked) CapApp.exitApp(); else if (S.sheetOpen) closeSheet(); else if (S.user && S.tab !== 'home') { S.tab = 'home'; renderPage(); } else CapApp.exitApp(); });
+  CapApp.addListener('backButton', () => { if (S.locked) CapApp.exitApp(); else if (S.sheetOpen) closeSheet(); else if (O.closeSlips()) return; else if (S.user && S.tab !== 'home') { S.tab = 'home'; renderPage(); } else CapApp.exitApp(); });
   CapApp.getInfo().then((i) => { const v = $('#ver'); if (v) v.textContent = `${i.version} (${i.build})`; }).catch(() => {});
 }
 setLang(getLang());

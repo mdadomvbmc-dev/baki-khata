@@ -1,7 +1,7 @@
 {
   "name": "baki-khata",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -16,6 +16,7 @@
     "@capacitor/filesystem": "^7.1.0",
     "@capacitor/local-notifications": "^7.0.0",
     "@capacitor/share": "^7.0.0",
+    "@capgo/capacitor-printer": "7.0.14",
     "@fontsource/hind-siliguri": "^5.2.0",
     "chart.js": "^4.4.0",
     "firebase": "^11.0.0",
